@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>x-motion preview</title>
+<script type="importmap">{"imports":{"x-motion":"/engine/motion.js","x-motion/3d":"/engine/stage3d.js","x-motion/reel":"/engine/reel.js","three":"/engine/vendor/three/three.module.min.js","three/addons/":"/engine/vendor/three/addons/"}}</script>
+<style>
+@font-face{font-family:"Inter Tight";src:url(/engine/fonts/inter-tight.woff2);font-weight:100 900}
+@font-face{font-family:"Bricolage Grotesque";src:url(/engine/fonts/bricolage.woff2);font-weight:200 800;font-stretch:75% 100%}
+@font-face{font-family:"JetBrains Mono";src:url(/engine/fonts/jetbrains-mono.woff2);font-weight:100 800}
+@font-face{font-family:"Instrument Serif";src:url(/engine/fonts/instrument-serif.woff2)}
+@font-face{font-family:"Instrument Serif";src:url(/engine/fonts/instrument-serif-italic.woff2);font-style:italic}
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;background:#17171a;color:#ddd;font:14px "Inter Tight",system-ui}
+canvas{display:block;max-width:96vw;max-height:86vh}footer{display:flex;gap:12px;align-items:center;width:min(90vw,900px)}input{flex:1}button{padding:8px 16px;border:0;border-radius:99px;font:inherit}
+pre{white-space:pre-wrap;color:#ff8f7a}
+</style><main></main><footer><button>Play</button><input type="range" min="0" step="0.01" value="0" aria-label="Time"><output>0.00</output></footer>
+<script type="module">
+import * as M from 'x-motion';
+const q = new URLSearchParams(location.search);
+try {
+  const film = (await import('/film.js')).default;
+  const cv = M.setup(q.get('format') || film.format || 'feed', Number(q.get('k')) || 1);
+  document.querySelector('main').append(cv);
+  const face = ([n, s]) => Object.assign(new FontFace(n, `url(${s})`, { weight: '100 900' }));
+  for (const f of Object.entries(film.fontFiles || {})) document.fonts.add(await face(f).load());
+  Object.assign(M.fonts, film.fonts || {});
+  await Promise.all(['620 40px "Inter Tight"', '700 40px "Bricolage Grotesque"', '500 40px "JetBrains Mono"', '400 40px "Instrument Serif"', 'italic 400 40px "Instrument Serif"'].map(f => document.fonts.load(f)));
+  await M.loadAssets(film.assets); await film.init?.();
+  window.film = film;
+  window.frame = (t, n = 1, fps = 60) => { M.drawFilm(film, t, film.shots.some(s => s.samples && t >= s.at[0] && t < s.at[1]) ? Math.min(n, Math.min(...film.shots.filter(s => t >= s.at[0] && t < s.at[1]).map(s => s.samples || n))) : n, fps); return cv; };
+  window.jpeg = (t, n, fps, quality = .96) => window.frame(t, n, fps).toDataURL('image/jpeg', quality).split(',')[1];
+  const tiny = M.canvas(64, 64), tc = tiny.getContext('2d', { willReadFrequently: true });
+  window.probe = t => { window.frame(t); tc.drawImage(cv, 0, 0, 64, 64); const d = tc.getImageData(0, 0, 64, 64).data, l = []; for (let i = 0; i < d.length; i += 4) l.push(Math.round(d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11)); return { l, text: M.getLedger() }; };
+  const [b, r, o] = ['button', 'input', 'output'].map(s => document.querySelector(s)); r.max = film.duration;
+  const show = t => { window.frame(t); r.value = t; o.textContent = Number(t).toFixed(2); };
+  let on = false, t0 = 0; const au = new Audio('/mix.wav');
+  const tick = n => { if (!on) return; const t = (n - t0) / 1000; if (t >= film.duration) { on = false; b.textContent = 'Play'; return; } show(t); requestAnimationFrame(tick); };
+  b.onclick = () => { on = !on; b.textContent = on ? 'Pause' : 'Play'; const s = Number(r.value) >= film.duration - .05 ? 0 : Number(r.value); t0 = performance.now() - s * 1000; if (on) { au.currentTime = s; au.play().catch(() => {}); requestAnimationFrame(tick); } else au.pause(); };
+  r.oninput = () => { on = false; au.pause(); b.textContent = 'Play'; show(Number(r.value)); };
+  show(0); window.ready = true;
+} catch (e) { window.failed = e.stack || e.message; document.body.insertAdjacentHTML('beforeend', '<pre></pre>'); document.querySelector('pre').textContent = window.failed; }
+</script></html>
