@@ -7,6 +7,7 @@ sound: {
   bpm: 120, root: 45, mode: 'minor' | 'major', style: 'house' | 'half' | 'pulse' | 'none', seed: 7,
   sections: [{ at: 0, drums: 1, bass: 1, chords: .6, lead: .5, muffle: 0 }, …],     // each holds until the next
   cues: [[EV.click, 'switch', { gain: 1.4, pan: -.3, pitch: 4 }], …],
+  voice: 'assets/voice.wav', voice_at: 0, voice_gain: 1,           // optional voiceover; everything else ducks under it (see characters.md)
   music: 'assets/track.mp3', music_from: 12, music_gain: .8,       // optional: the user's own licensed track replaces the score
 }
 ```

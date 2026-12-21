@@ -1,6 +1,6 @@
 ---
 name: x-motion
-description: Makes finished, studio-quality motion graphics videos that promote a product, app, website or launch, ready to post on X (Twitter). Directs the idea, animates it in code with kinetic type, product UI, real screenshots and screen recordings, 3D phones and laptops, match cuts, motion blur and a synced soundtrack, checks it frame by frame, and exports MP4 in feed, wide, square or vertical. Use whenever someone asks for a promo video, launch video, product video, teaser, ad, motion graphics, animated logo or intro, feature announcement, "video for X", "video for my product", or "make it look like After Effects", even if they do not name this skill.
+description: Makes finished, studio-quality motion graphics videos that promote a product, app, website or launch, ready to post on X (Twitter). Directs the idea, animates it in code with kinetic type, product UI, real screenshots and screen recordings, 3D phones and laptops, 3D cartoon characters, voiceover with captions, match cuts, motion blur and a synced soundtrack, checks it frame by frame, and exports MP4 in feed, wide, square or vertical. Use whenever someone asks for a promo video, launch video, product video, teaser, ad, motion graphics, animated logo or intro, mascot or cartoon story, explainer, feature announcement, "video for X", "video for my product", or "make it look like After Effects", even if they do not name this skill.
 ---
 
 # X Motion
@@ -28,6 +28,8 @@ Read `references/direction.md`. Write a short `plan.md`:
 4. **Look**: ground colours, type and energy, taken from the product. It must not resemble the bundled example or your last film.
 5. **Beat sheet** on a tempo: for each shot, its time, what happens, framing, how it hands over to the next, and its sound. 10-20 s, 4-7 shots, exactly one "wow" moment.
 
+Choose the kind of film here. **Product film** is the default: the interface is the star. **Character film**: a 3D mascot lives the customer's problem, optionally with voiceover; read `references/characters.md` for when it helps and when it hurts. Do not mix them halfway.
+
 Show the user the sentence, idea and beats in a few lines, then keep going unless they asked to approve it first.
 
 ## 3. Build
@@ -38,7 +40,7 @@ node SKILL/scripts/film.mjs clip my-film rec.mp4 demo --from 3 --len 5     # a s
 ```
 
 - Read `references/engine.md` for the toolkit, `references/moves.md` to choose moves by purpose, and `references/sound.md` for the score and effects. For any 3D read `references/3d.md`.
-- `examples/hush/film.js` is a full worked film. Study how it carries the knob through every scene and drives everything from one `EV` table. Do not reskin it.
+- `examples/hush/film.js` is a full worked film. Study how it carries the knob through every scene and drives everything from one `EV` table. `examples/nudge/film.js` is the same for a character film. Do not reskin either.
 - Work in this order: the strongest single frame, then the rough timing of the whole film, then the handoffs, then secondary motion, then sound. Look at a contact sheet after each step.
 - `draw(t)` is a pure function of time. No `Math.random`, `Date`, timers or state carried between frames.
 - Put every moment in `EV`, on the beat grid. Shots, cues and camera all read from it.

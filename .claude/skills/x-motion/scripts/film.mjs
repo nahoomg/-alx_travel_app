@@ -11,6 +11,7 @@ const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ENGINE = j
 const HELP = `film.mjs <command> <project folder> [options]
   new      DIR [--from starter|hush]                 copy a starting film
   clip     DIR recording.mp4 name [--fps 30] [--width 1600] [--from 2] [--len 6]   screen recording → assets/name/
+  voice    DIR recording.m4a                         add a voiceover → assets/voice.wav, and print where each phrase starts
   still    DIR 0.4,2.1,5     [--format wide]          exact moments, full size → out/still-*.jpg
   sheet    DIR [--every .5] [--from 0] [--to 4]       contact sheet → out/sheet.jpg
   check    DIR                                        overlaps, clipping, small text, reading time, dead air, hook, ending
@@ -39,6 +40,12 @@ if (cmd === 'clip') {
   writeFileSync(join(to, 'clip.json'), JSON.stringify({ fps, frames, width: p[0], height: p[1] })); console.log(`assets: { ${name}: 'assets/${name}/' }   ${frames} frames, ${(frames / fps).toFixed(2)} s`); process.exit(0);
 }
 
+if (cmd === 'voice') {
+  const src = rest[0]; if (!src || !existsSync(src)) die('voice DIR recording'); const to = join(DIR, 'assets/voice.wav'); mkdirSync(dirname(to), { recursive: true }); if (resolve(src) === to) die('Keep the original recording somewhere else'); run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', to]);
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-i', to, '-af', `silencedetect=n=-${Math.abs(opt.floor || 34)}dB:d=${Number(opt.gap || .16)}`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr, d = Number(/Duration: \d+:(\d+):([\d.]+)/.exec(r).slice(1).reduce((a, x) => a * 60 + Number(x), 0)), st = [...r.matchAll(/silence_start: (-?[\d.]+)/g)].map(m => Number(m[1])), en = [...r.matchAll(/silence_end: ([\d.]+)/g)].map(m => Number(m[1])); let at = 0; const ph = [];
+  st.forEach((s, i) => { if (s - at > .08) ph.push([at, s]); at = en[i] ?? d; }); if (d - at > .08) ph.push([at, d]); console.log(`sound: { voice: 'assets/voice.wav' }   ${d.toFixed(2)} s, ${ph.length} phrases`); ph.forEach(([a, b]) => console.log(`${a.toFixed(2)}  to ${b.toFixed(2)}`)); process.exit(0);
+}
+
 // ── server: the project at /, the engine at /engine/
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.glb': 'model/gltf-binary' };
 const server = createServer((q, r) => {
@@ -65,10 +72,11 @@ const info = p => p.evaluate(() => { const { duration, sound, name, format, chec
 mkdirSync(OUT, { recursive: true });
 
 function mix(m) {   // returns an audio path or null
-  if (!m.sound) return null; const wav = join(OUT, 'mix.wav'), js = join(OUT, 'score.json'); writeFileSync(js, JSON.stringify({ ...m.sound, style: m.sound.music ? 'none' : m.sound.style, duration: m.duration }));
+  if (!m.sound) return null; const wav = join(OUT, 'mix.wav'), js = join(OUT, 'score.json'); writeFileSync(js, JSON.stringify({ ...m.sound, voice_wav: m.sound.voice && !m.sound.music ? join(DIR, m.sound.voice) : undefined, style: m.sound.music ? 'none' : m.sound.style, duration: m.duration }));
+  if (m.sound.voice && !existsSync(join(DIR, m.sound.voice))) die('Missing ' + m.sound.voice + ': run the voice command'); if (m.sound.voice && m.sound.music) console.error('NOTE: with your own music, the voice is mixed on top of it');
   const py = [process.env.PYTHON, 'python3', 'python'].filter(Boolean).find(c => spawnSync(c, ['-c', 'import numpy']).status === 0); if (!py) die('Sound needs Python with numpy: pip install numpy');
   const tmp = m.sound.music ? join(OUT, 'sfx.wav') : wav; run(py, ['-I', join(SKILL, 'scripts/sound.py'), js, tmp]);
-  if (m.sound.music) run('ffmpeg', ['-v', 'error', '-y', '-ss', String(m.sound.music_from || 0), '-i', join(DIR, m.sound.music), '-i', tmp, '-filter_complex', `[0:a]aresample=48000,volume=${m.sound.music_gain ?? .8},apad[m];[1:a]volume=${(m.sound.sfx_gain ?? 1) * .6}[s];[m][s]amix=2:normalize=0:duration=longest,atrim=0:${m.duration},afade=t=out:st=${m.duration - .5}:d=0.5`, '-t', String(m.duration), wav]);
+  if (m.sound.music) run('ffmpeg', ['-v', 'error', '-y', '-ss', String(m.sound.music_from || 0), '-i', join(DIR, m.sound.music), '-i', tmp, ...(m.sound.voice ? ['-i', join(DIR, m.sound.voice)] : []), '-filter_complex', `[0:a]aresample=48000,volume=${m.sound.music_gain ?? .8},apad[m0];${m.sound.voice ? `[2:a]adelay=${Math.round((m.sound.voice_at || 0) * 1000)},loudnorm=I=-16:TP=-2,aresample=48000,aformat=channel_layouts=stereo,apad,asplit[v][k];[m0][k]sidechaincompress=threshold=.03:ratio=6:attack=15:release=250[m]` : '[m0]anull[m]'};[1:a]volume=${(m.sound.sfx_gain ?? 1) * .6}[s];[m][s]${m.sound.voice ? '[v]amix=3' : 'amix=2'}:normalize=0:duration=longest,atrim=0:${m.duration},afade=t=out:st=${m.duration - .5}:d=0.5`, '-t', String(m.duration), wav]);
   return wav;
 }
 async function video(file, k, fps, samples, crf, preset) {
@@ -96,7 +104,7 @@ else if (cmd === 'check') {
   const s2 = m.format === 'wide' ? [1920, 1080] : m.format === 'feed' ? [1080, 1350] : m.format === 'square' ? [1080, 1080] : [1080, 1920], [W, H] = s2, bad = [], warn = [], diff = (a, b) => a.l.reduce((s, v, i) => s + Math.abs(v - b.l[i]), 0) / a.l.length, sd = f => { const m = f.l.reduce((a, b) => a + b) / f.l.length; return Math.sqrt(f.l.reduce((a, b) => a + (b - m) ** 2, 0) / f.l.length); };
   const seen = new Map(), hits = new Map(), edge = new Map(), small = new Map(), tm = x => x.toFixed(1) + 's';
   for (const f of F) { const T = f.text.filter(x => x.a > .6);
-    for (const x of T) { const k = x.s.replace(/\d+/g, '#'); if (!x.ui && x.a > .85) { const e = seen.get(k) || { n: 0, words: x.s.trim().split(/\s+/).length, t: f.t, s: x.s }; e.n++; seen.set(k, e); }
+    for (const x of T) { const k = x.s.replace(/\d+/g, '#'); if (!x.ui && !x.caption && x.a > .85) { const e = seen.get(k) || { n: 0, words: x.s.trim().split(/\s+/).length, t: f.t, s: x.s }; e.n++; seen.set(k, e); }
       const on = x.x + x.w > 0 && x.x < W && x.y + x.h > 0 && x.y < H; if (!on) continue; const m = Math.min(W, H) * .035; if (!x.bleed && !x.ui && (x.x < m || x.x + x.w > W - m || x.y < m || x.y + x.h > H - m)) edge.set(k, [...(edge.get(k) || []), f.t]); const b = small.get(k); if (!b || x.px > b.px) small.set(k, { t: f.t, px: Math.round(x.px), ui: x.ui }); }
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (a.bleed || b.bleed || (a.ui && b.ui && a.s === b.s)) continue; const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); if (ox > 2 && oy > 2 && ox * oy > .08 * Math.min(a.w * a.h, b.w * b.h)) { const k = `"${a.s}" over "${b.s}"`; hits.set(k, [...(hits.get(k) || []), f.t]); } } }
   for (const [k, v] of hits) if (v.length > 1) bad.push(`text overlap: ${k} at ${tm(v[0])}-${tm(v.at(-1))}`);

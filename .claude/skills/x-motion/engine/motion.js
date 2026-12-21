@@ -142,7 +142,7 @@ export function fit(str, maxW, o = {}) { const base = 100, w = max(...str.split(
 function log(str, x, y, w, h, o) {
   if (!measuring || !str.trim() || o.quiet) return; const m = ctx.getTransform(), P = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => [(m.a * a + m.c * b + m.e) / scale, (m.b * a + m.d * b + m.f) / scale]);
   const X = P.map(p => p[0]), Y = P.map(p => p[1]);
-  ledger.push({ s: str, x: min(...X), y: min(...Y), w: max(...X) - min(...X), h: max(...Y) - min(...Y), a: ctx.globalAlpha * (o.vis ?? 1), px: o.size * hypot(m.a, m.b) / scale, ui: !!o.ui, bleed: !!o.bleed });
+  ledger.push({ s: str, x: min(...X), y: min(...Y), w: max(...X) - min(...X), h: max(...Y) - min(...Y), a: ctx.globalAlpha * (o.vis ?? 1), px: o.size * hypot(m.a, m.b) / scale, ui: !!o.ui, caption: !!o.caption, bleed: !!o.bleed });
 }
 /** Static text. y is the baseline. \n makes lines. Options: size wt font c track align italic lead maxW ui bleed quiet */
 export function text(str, x, y, o = {}) {
@@ -262,3 +262,19 @@ export function slabs(t, t0, dur, colors, slant = .28, lag = .055) { colors.forE
 export function whip(p, a, b, dir = 1, axis = 'x') { const d = (axis === 'x' ? W : H) * 1.04, q = ease.inOut(clamp(p)); for (const [fn, o] of [[a, -q], [b, 1 - q]]) if (abs(o) < 1) group(() => { ctx.translate(axis === 'x' ? o * d * dir : 0, axis === 'y' ? o * d * dir : 0); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); fn(); }); }
 /** morph a rounded box between two boxes [x,y,w,h,r] (centre based) and return it */
 export const morphBox = (a, b, p, q = p) => [lerp(a[0], b[0], p), lerp(a[1], b[1], p), lerp(a[2], b[2], p), lerp(a[3], b[3], q), lerp(a[4], b[4], p)];
+
+// ───────────────────────────────────────────────────────────── captions
+/**
+ * Spoken-word captions. script lines: "2.1 So why|on earth|does it work?" — start time, then groups split by |.
+ * A group lasts until the next one; a line that is just "3.4 -" clears the screen. Times inside a line are spread by length,
+ * so give a line its own time wherever the voice pauses. *word* takes the accent colour.
+ */
+export function parseCaptions(src) {
+  const L = src.trim().split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^(-?[\d.]+)\s+(.*)$/.exec(l); if (!m) throw Error('Caption line needs a start time: ' + l); return [Number(m[1]), m[2]]; }), out = [];
+  L.forEach(([t, s], i) => { const g = s.split('|').map(x => x.trim()), end = L[i + 1]?.[0] ?? t + s.length * .07 + .5, tot = g.reduce((a, b) => a + b.length + 3, 0); let k = t; for (const x of g) { const e = k + (end - t) * (x.length + 3) / tot; if (x !== '-') out.push({ t: k, end: e, s: x }); k = e; } }); return out;
+}
+export function captions(list, t, { x = W / 2, y = H * .8, size = 92 * S, wt = 800, font = 'display', c = '#ffffff', accent = '#ffd23f', ink = '#17121c', edge = .16, maxW = W * .86 } = {}) {
+  const g = list.find(g => t >= g.t && t < g.end); if (!g) return; const plain = g.s.replace(/\*/g, ''), o = { size, wt, font, track: -.02 }; o.size = min(size, fit(plain, maxW, o));
+  const k = spring(t, g.t - .03, 4.2, .6), tw = measure(plain, o); let X = -tw / 2, acc = false;
+  at(x, y, { s: .82 + .18 * k, a: clamp((t - g.t) / .05 + .4) }, () => { for (const pass of [0, 1]) { X = -tw / 2; acc = false; for (const run of g.s.split(/(\*)/)) { if (run === '*') { acc = !acc; continue; } if (!run) continue; group(() => { setFont({ ...DEF, ...o }); ctx.textAlign = 'left'; if (!pass) { ctx.lineJoin = 'round'; ctx.lineWidth = o.size * edge; ctx.strokeStyle = ink; ctx.strokeText(run, X, 0); } else { ctx.fillStyle = acc ? accent : c; ctx.fillText(run, X, 0); } }); X += measure(run, o); } } log(plain, -tw / 2, -o.size * .74, tw, o.size * .78, { ...o, caption: true }); });
+}

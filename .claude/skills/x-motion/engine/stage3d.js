@@ -5,15 +5,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as M from './motion.js';
 export { THREE };
 
-function studio(renderer, tint) {                       // softbox room: white strips on grey give clean product highlights
+export function studio(renderer, tint) {                       // softbox room: white strips on grey give clean product highlights
   const s = new THREE.Scene(); s.background = new THREE.Color(tint).lerp(new THREE.Color('#b5b5b5'), .6).multiplyScalar(.34);
   const box = (x, y, z, w, h, k, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   box(0, 9, 2, 12, 6, 3.2); box(-9, 2, 3, 3, 10, 3.6); box(9, 1, 1, 2, 9, 2.6); box(0, 1, -9, 14, 2, 1.2); box(0, -8, 2, 12, 8, .5, tint); box(3, 3, 9, 1.2, 5, 1.6);
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .025).texture; p.dispose(); return t;
 }
-const shape = (w, h, r) => { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return s; };
-function flat(w, h, r) { const g = new THREE.ShapeGeometry(shape(w, h, r), 24), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + .5, p.getY(i) / h + .5); return g; }
-function slab(w, h, d, r, b) { const g = new THREE.ExtrudeGeometry(shape(w - b * 2, h - b * 2, r - b), { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 8, curveSegments: 28 }); g.translate(0, 0, -d / 2 + b); return g; }
+export const shape = (w, h, r) => { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return s; };
+export function flat(w, h, r) { const g = new THREE.ShapeGeometry(shape(w, h, r), 24), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + .5, p.getY(i) / h + .5); return g; }
+export function slab(w, h, d, r, b) { const g = new THREE.ExtrudeGeometry(shape(w - b * 2, h - b * 2, r - b), { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 8, curveSegments: 28 }); g.translate(0, 0, -d / 2 + b); return g; }
 
 /**
  * const st = new Stage({ tint: '#ff4b1f' });  const phone = st.phone(1179);

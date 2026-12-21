@@ -160,9 +160,18 @@ if any(s.get("muffle") for s in secs):
     m = np.interp(tt, [p[0] for p in pts], [p[1] for p in pts])[:, None]; music = music * (1 - m) + band(music, 0, 340) * m * .9
 music *= duck(hits, .45, .16) * float(score.get("music_gain", 1))
 ir_t = T(1.5); ir = np.stack([band(rng.normal(size=len(ir_t)), 350, 6500) * np.exp(-ir_t * 4.2) for _ in (0, 1)], 1); ir /= np.sqrt((ir ** 2).sum(0))
+voice = None
+if score.get("voice_wav"):
+    with wave.open(score["voice_wav"]) as w: v = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32768
+    i = int(float(score.get("voice_at", 0)) * FS); voice = np.zeros(N); v = v[:max(0, N - i)]; voice[i:i + len(v)] = v
+    voice = band(voice, 75, 0); loud = np.sqrt(np.mean(voice[np.abs(voice) > .02] ** 2)) if (np.abs(voice) > .02).any() else 1; voice = np.tanh(voice * .17 / loud * float(score.get("voice_gain", 1)) * 1.1)
+    # the music and effects step back while someone speaks, and return in the gaps
+    k = int(.12 * FS); c = np.cumsum(np.concatenate([[0], voice ** 2])); lo = np.clip(np.arange(N) - k, 0, N); hi = np.clip(np.arange(N) + k, 0, N); e = np.sqrt(np.maximum(0, (c[hi] - c[lo]) / (hi - lo)))
+    talk = np.clip(e / .06, 0, 1)[:, None]; music *= 1 - .62 * talk; sfx.y *= 1 - .35 * talk
 send = wet.y + tone.y * .16 + sfx.y * .05; L = N + len(ir)
 rev = np.stack([np.fft.irfft(np.fft.rfft(send[:, c], L) * np.fft.rfft(ir[:, c], L), L)[:N] for c in (0, 1)], 1)
 y = music * .8 + sfx.y * 1.05 * float(score.get("sfx_gain", 1)) + rev * .55
+if voice is not None: y = y * .8 + voice[:, None] * 1.5
 y = band(y, 28, 0); fade = np.minimum(1, np.minimum(tt / .004, (DUR - tt) / .35))[:, None]; y = np.tanh(1.15 * y * fade)
 y = y / (np.abs(y).max() + 1e-9) * .92
 with wave.open(sys.argv[2], "wb") as w: w.setparams((2, 2, FS, 0, "NONE", "")); w.writeframes((y * 32767).astype("<i2").tobytes())
